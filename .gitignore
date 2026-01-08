@@ -1,0 +1,15 @@
+# API Keys
+config/.env
+*_env
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+venv/
+
+# Flask
+uploads/
+
+# IDE
+.idea/

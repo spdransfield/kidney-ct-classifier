@@ -1,0 +1,308 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Kidney CT Classifier</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: Arial, sans-serif;
+            background: #f5f5f5;
+            padding: 40px 20px;
+        }
+
+        .container {
+            background: white;
+            max-width: 900px;
+            margin: 0 auto;
+            padding: 40px;
+            border: 1px solid #ddd;
+        }
+
+        h1 {
+            color: #2c3e50;
+            margin-bottom: 8px;
+            font-size: 28px;
+            font-weight: normal;
+        }
+
+        .subtitle {
+            color: #7f8c8d;
+            margin-bottom: 40px;
+            font-size: 15px;
+        }
+
+        .upload-area {
+            border: 2px solid #bdc3c7;
+            padding: 60px 40px;
+            text-align: center;
+            background: #fafafa;
+            cursor: pointer;
+            margin-bottom: 30px;
+        }
+
+        .upload-area:hover {
+            background: #f0f0f0;
+            border-color: #95a5a6;
+        }
+
+        .upload-area h3 {
+            font-size: 16px;
+            font-weight: normal;
+            color: #34495e;
+            margin-bottom: 10px;
+        }
+
+        .upload-area p {
+            color: #95a5a6;
+            font-size: 13px;
+        }
+
+        input[type="file"] {
+            display: none;
+        }
+
+        .btn {
+            background: #34495e;
+            color: white;
+            padding: 12px 30px;
+            border: none;
+            font-size: 14px;
+            cursor: pointer;
+            margin-top: 15px;
+        }
+
+        .btn:hover {
+            background: #2c3e50;
+        }
+
+        .preview-area {
+            display: none;
+            margin-top: 30px;
+            text-align: center;
+        }
+
+        .preview-area img {
+            max-width: 100%;
+            max-height: 500px;
+            border: 1px solid #ddd;
+            margin-bottom: 20px;
+        }
+
+        .results {
+            display: none;
+            margin-top: 40px;
+            border-top: 1px solid #ddd;
+            padding-top: 30px;
+        }
+
+        .results h2 {
+            font-size: 18px;
+            font-weight: normal;
+            color: #2c3e50;
+            margin-bottom: 20px;
+        }
+
+        .result-item {
+            padding: 16px 20px;
+            margin: 8px 0;
+            background: #fafafa;
+            border-left: 3px solid #95a5a6;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+
+        .top-prediction {
+            background: #ecf9f2;
+            border-left-color: #27ae60;
+        }
+
+        .result-class {
+            font-size: 15px;
+            color: #2c3e50;
+        }
+
+        .result-confidence {
+            background: #34495e;
+            color: white;
+            padding: 6px 16px;
+            font-size: 14px;
+        }
+
+        .loading {
+            display: none;
+            text-align: center;
+            margin: 30px 0;
+            color: #7f8c8d;
+        }
+
+        .spinner {
+            border: 3px solid #ecf0f1;
+            border-top: 3px solid #34495e;
+            border-radius: 50%;
+            width: 30px;
+            height: 30px;
+            animation: spin 1s linear infinite;
+            margin: 0 auto 15px;
+        }
+
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+
+        .error {
+            background: #fadbd8;
+            color: #c0392b;
+            padding: 15px;
+            margin-top: 20px;
+            display: none;
+            border-left: 3px solid #c0392b;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>Kidney CT Pathology Classifier</h1>
+        <p class="subtitle">Automated classification of kidney conditions from CT imaging</p>
+
+        <div class="upload-area" id="uploadArea">
+            <h3>Upload CT Scan Image</h3>
+            <p>Supported formats: JPG, PNG | Click or drag to upload</p>
+            <input type="file" id="fileInput" accept="image/*">
+            <button class="btn" onclick="document.getElementById('fileInput').click()">
+                Select Image
+            </button>
+        </div>
+
+        <div class="preview-area" id="previewArea">
+            <img id="imagePreview" src="" alt="Preview">
+            <button class="btn" id="classifyBtn" onclick="classifyImage()">
+                Classify Image
+            </button>
+        </div>
+
+        <div class="loading" id="loading">
+            <div class="spinner"></div>
+            <p>Analyzing image...</p>
+        </div>
+
+        <div class="error" id="error"></div>
+        <div class="results" id="results"></div>
+    </div>
+
+    <script>
+        const uploadArea = document.getElementById('uploadArea');
+        const fileInput = document.getElementById('fileInput');
+        const previewArea = document.getElementById('previewArea');
+        const imagePreview = document.getElementById('imagePreview');
+        const results = document.getElementById('results');
+        const loading = document.getElementById('loading');
+        const error = document.getElementById('error');
+        let selectedFile = null;
+
+        uploadArea.addEventListener('dragover', (e) => {
+            e.preventDefault();
+            uploadArea.style.borderColor = '#95a5a6';
+        });
+
+        uploadArea.addEventListener('dragleave', () => {
+            uploadArea.style.borderColor = '#bdc3c7';
+        });
+
+        uploadArea.addEventListener('drop', (e) => {
+            e.preventDefault();
+            uploadArea.style.borderColor = '#bdc3c7';
+            const files = e.dataTransfer.files;
+            if (files.length > 0) {
+                handleFile(files[0]);
+            }
+        });
+
+        fileInput.addEventListener('change', (e) => {
+            if (e.target.files.length > 0) {
+                handleFile(e.target.files[0]);
+            }
+        });
+
+        function handleFile(file) {
+            if (!file.type.startsWith('image/')) {
+                showError('Please select an image file');
+                return;
+            }
+
+            selectedFile = file;
+            const reader = new FileReader();
+            reader.onload = (e) => {
+                imagePreview.src = e.target.result;
+                previewArea.style.display = 'block';
+                results.style.display = 'none';
+                error.style.display = 'none';
+            };
+            reader.readAsDataURL(file);
+        }
+
+        async function classifyImage() {
+            if (!selectedFile) {
+                showError('Please select an image first');
+                return;
+            }
+
+            const formData = new FormData();
+            formData.append('file', selectedFile);
+
+            loading.style.display = 'block';
+            results.style.display = 'none';
+            error.style.display = 'none';
+
+            try {
+                const response = await fetch('/predict', {
+                    method: 'POST',
+                    body: formData
+                });
+
+                const data = await response.json();
+                loading.style.display = 'none';
+
+                if (data.success) {
+                    displayResults(data);
+                } else {
+                    showError(data.error || 'Classification failed');
+                }
+            } catch (err) {
+                loading.style.display = 'none';
+                showError('Network error. Please try again.');
+            }
+        }
+
+        function displayResults(data) {
+            let html = '<h2>Classification Results</h2>';
+
+            data.all_predictions.forEach((pred, index) => {
+                const isTop = index === 0;
+                html += `
+                    <div class="result-item ${isTop ? 'top-prediction' : ''}">
+                        <span class="result-class">${pred.class}</span>
+                        <span class="result-confidence">${pred.confidence}%</span>
+                    </div>
+                `;
+            });
+
+            results.innerHTML = html;
+            results.style.display = 'block';
+        }
+
+        function showError(message) {
+            error.textContent = message;
+            error.style.display = 'block';
+        }
+    </script>
+</body>
+</html>
